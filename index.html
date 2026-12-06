@@ -1,0 +1,3129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="本地运行的照片边框水印工具，照片不会上传。">
+  <title>相框 · 照片边框水印</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <style>
+    /* ============================================================
+       基础变量与重置
+       ============================================================ */
+    :root {
+      --paper: #f5f3ee;
+      --stage: #e9e6e0;
+      --panel: #fbfaf7;
+      --field: #f4f1eb;
+      --ink: #1b1a17;
+      --muted: #6f6a61;
+      --faint: #938c82;
+      --line: #ded9d1;
+      --line-strong: #cbc4ba;
+      --placeholder: #a59d92;
+      --danger: #74453a;
+      --ui-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --mono-font: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { height: 100%; }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--ui-font);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    [hidden] { display: none !important; }
+
+    button, input { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+
+    ::selection { background: var(--ink); color: var(--panel); }
+
+    :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+    /* ============================================================
+       双栏框架
+       ============================================================ */
+    .app {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 384px;
+      height: 100vh;
+      height: 100dvh;
+    }
+
+    /* ============================================================
+       左侧预览区
+       ============================================================ */
+    .stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      padding: 24px 30px 18px;
+      background: var(--stage);
+    }
+
+    .stage-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid rgba(27, 26, 23, 0.1);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-rule {
+      width: 2px;
+      height: 38px;
+      background: var(--ink);
+      flex: none;
+    }
+
+    .brand-copy h1 {
+      margin: 0;
+      font-size: 20px;
+      line-height: 1.1;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+    }
+
+    .brand-copy p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+    }
+
+    .local-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding-top: 3px;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+    }
+
+    .local-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--ink);
+      flex: none;
+    }
+
+    .preview-shell {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 4px 14px;
+    }
+
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 26px;
+      text-align: center;
+      padding: 28px;
+      pointer-events: none;
+    }
+
+    .empty-frame {
+      position: relative;
+      width: clamp(132px, 20vh, 178px);
+      aspect-ratio: 3 / 2;
+      border: 1px solid var(--line-strong);
+      background: rgba(251, 250, 247, 0.3);
+      display: grid;
+      place-items: center;
+    }
+
+    .empty-frame::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 18%;
+      border-top: 1px solid var(--line-strong);
+      background: rgba(251, 250, 247, 0.68);
+    }
+
+    .empty-plus {
+      position: relative;
+      z-index: 1;
+      width: 17px;
+      height: 17px;
+      opacity: 0.72;
+    }
+
+    .empty-plus::before,
+    .empty-plus::after {
+      content: "";
+      position: absolute;
+      background: var(--muted);
+    }
+
+    .empty-plus::before {
+      left: 8px;
+      top: 0;
+      width: 1px;
+      height: 17px;
+    }
+
+    .empty-plus::after {
+      left: 0;
+      top: 8px;
+      width: 17px;
+      height: 1px;
+    }
+
+    .empty-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+    }
+
+    .empty-sub {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.07em;
+    }
+
+    .preview-canvas {
+      display: block;
+      max-width: 100%;
+      max-height: 100%;
+      background: #fff;
+      box-shadow:
+        0 32px 70px rgba(35, 30, 24, 0.16),
+        0 4px 14px rgba(35, 30, 24, 0.08);
+      animation: preview-in 280ms ease both;
+    }
+
+    @keyframes preview-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    /* ------------------------------------------------------------
+       批量照片缩略图条
+       ------------------------------------------------------------ */
+    .filmstrip {
+      flex: none;
+      padding: 11px 0 12px;
+      border-top: 1px solid rgba(27, 26, 23, 0.1);
+    }
+
+    .filmstrip-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+
+    .filmstrip-title {
+      color: var(--faint);
+      font-size: 9px;
+      letter-spacing: 0.06em;
+    }
+
+    .filmstrip-title strong {
+      color: var(--muted);
+      font-family: var(--mono-font);
+      font-weight: 400;
+    }
+
+    .filmstrip-remove {
+      appearance: none;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 9px;
+      letter-spacing: 0.04em;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .filmstrip-remove:hover { color: var(--ink); }
+
+    .photo-list {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 50px;
+      padding: 2px;
+      overflow-x: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--line-strong) transparent;
+    }
+
+    .photo-list::-webkit-scrollbar { height: 5px; }
+    .photo-list::-webkit-scrollbar-track { background: transparent; }
+    .photo-list::-webkit-scrollbar-thumb {
+      background: var(--line-strong);
+      border-radius: 10px;
+    }
+
+    .photo-item { position: relative; flex: none; }
+
+    .photo-thumb {
+      position: relative;
+      display: block;
+      width: 68px;
+      height: 48px;
+      padding: 0;
+      overflow: hidden;
+      border: 1px solid var(--line-strong);
+      border-radius: 2px;
+      background: var(--field);
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .photo-thumb img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .photo-thumb:hover { border-color: var(--muted); }
+
+    .photo-item.is-active .photo-thumb {
+      border-color: var(--ink);
+      box-shadow: 0 0 0 1px var(--ink);
+    }
+
+    .photo-index {
+      position: absolute;
+      left: 3px;
+      bottom: 3px;
+      min-width: 14px;
+      height: 14px;
+      padding: 0 3px;
+      display: grid;
+      place-items: center;
+      border-radius: 1px;
+      background: rgba(27, 26, 23, 0.72);
+      color: #fff;
+      font-family: var(--mono-font);
+      font-size: 7.5px;
+      line-height: 1;
+    }
+
+    .filmstrip:not([hidden]) + .stage-foot {
+      border-top: 0;
+    }
+
+    .stage-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      min-height: 22px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(27, 26, 23, 0.1);
+    }
+
+    .stage-foot-left {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .layout-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+    }
+
+    .layout-mark {
+      width: 5px;
+      height: 5px;
+      background: var(--ink);
+      flex: none;
+    }
+
+    .render-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.04em;
+      min-width: 0;
+    }
+
+    .render-status.is-error { color: var(--danger); }
+
+    .status-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex: none;
+    }
+
+    .render-status.is-loading .status-dot {
+      background: transparent;
+      border: 1px solid var(--muted);
+      border-top-color: transparent;
+      animation: status-spin 900ms linear infinite;
+    }
+
+    .render-status.is-error .status-dot { background: var(--danger); }
+
+    @keyframes status-spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .status-retry {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      padding: 0;
+      color: var(--danger);
+      font-size: 10px;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .meta-text {
+      color: var(--faint);
+      font-family: var(--mono-font);
+      font-size: 9px;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: none;
+      max-width: 52%;
+    }
+
+    /* ============================================================
+       右侧控制面板
+       ============================================================ */
+    .panel {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      background: var(--panel);
+      border-left: 1px solid var(--line-strong);
+    }
+
+    .panel-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 28px 28px 8px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--line-strong) transparent;
+    }
+
+    .panel-scroll::-webkit-scrollbar { width: 7px; }
+    .panel-scroll::-webkit-scrollbar-track { background: transparent; }
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background: var(--line-strong);
+      border-radius: 10px;
+    }
+
+    .control-section {
+      padding: 22px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .control-section:first-child { padding-top: 0; }
+    .control-section:last-child { border-bottom: 0; }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      margin-bottom: 15px;
+    }
+
+    .section-num {
+      color: var(--faint);
+      font-family: var(--mono-font);
+      font-size: 9px;
+      letter-spacing: 0.05em;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+    }
+
+    .section-note {
+      margin-left: auto;
+      color: var(--faint);
+      font-size: 9px;
+      letter-spacing: 0.03em;
+    }
+
+    .field { margin-top: 15px; }
+    .field:first-of-type { margin-top: 0; }
+
+    .field-label {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.04em;
+    }
+
+    .field-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.04em;
+    }
+
+    .field-head output {
+      color: var(--ink);
+      font-family: var(--mono-font);
+      font-size: 10px;
+    }
+
+    /* ------------------------------------------------------------
+       上传区
+       ------------------------------------------------------------ */
+    .dropzone {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      width: 100%;
+      min-height: 84px;
+      padding: 15px;
+      border: 1px dashed var(--line-strong);
+      border-radius: 2px;
+      background: var(--field);
+      cursor: pointer;
+      transition: border-color 150ms ease, background-color 150ms ease;
+    }
+
+    .dropzone:hover,
+    .dropzone:focus-visible {
+      border-color: var(--ink);
+      background: #f0ede6;
+    }
+
+    .dropzone[aria-busy="true"] { cursor: progress; }
+
+    .drop-initial,
+    .drop-loaded {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .drop-plus {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      flex: none;
+      border: 1px solid var(--line-strong);
+      color: var(--muted);
+      font-size: 20px;
+      font-weight: 300;
+      line-height: 1;
+    }
+
+    .drop-copy,
+    .file-copy { min-width: 0; }
+
+    .drop-copy strong {
+      display: block;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+    }
+
+    .drop-copy span {
+      display: block;
+      margin-top: 5px;
+      color: var(--muted);
+      font-size: 9px;
+      letter-spacing: 0.03em;
+    }
+
+    .file-icon {
+      width: 31px;
+      height: 38px;
+      flex: none;
+      color: var(--muted);
+    }
+
+    .file-copy strong {
+      display: block;
+      max-width: 190px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    .file-copy span {
+      display: block;
+      margin-top: 5px;
+      color: var(--muted);
+      font-family: var(--mono-font);
+      font-size: 8.5px;
+      letter-spacing: 0.02em;
+    }
+
+    .replace-hint {
+      margin-left: auto;
+      padding-left: 10px;
+      color: var(--faint);
+      font-size: 9px;
+      white-space: nowrap;
+      flex: none;
+    }
+
+    .upload-error {
+      margin: 9px 0 0;
+      color: var(--danger);
+      font-size: 9.5px;
+      line-height: 1.6;
+    }
+
+    /* ------------------------------------------------------------
+       选择控件
+       ------------------------------------------------------------ */
+    .choice-input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      opacity: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      border: 0;
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border: 1px solid var(--line-strong);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .segmented label { position: relative; display: block; }
+
+    .segmented span {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 39px;
+      padding: 0 8px;
+      color: var(--muted);
+      font-size: 10.5px;
+      letter-spacing: 0.02em;
+      transition: background-color 140ms ease, color 140ms ease;
+      cursor: pointer;
+    }
+
+    .segmented label + label span { border-left: 1px solid var(--line-strong); }
+
+    .segmented .choice-input:checked + span {
+      background: var(--ink);
+      color: var(--panel);
+    }
+
+    .segmented .choice-input:focus-visible + span {
+      outline: 2px solid var(--ink);
+      outline-offset: -4px;
+    }
+
+    .color-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .color-option { position: relative; display: block; min-width: 0; }
+
+    .color-inner {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-height: 39px;
+      padding: 0 11px;
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      color: var(--muted);
+      font-size: 10.5px;
+      cursor: pointer;
+      transition: border-color 140ms ease, color 140ms ease;
+    }
+
+    .color-option .choice-input:checked + .color-inner {
+      border-color: var(--ink);
+      color: var(--ink);
+    }
+
+    .color-option .choice-input:focus-visible + .color-inner {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    .swatch {
+      width: 15px;
+      height: 15px;
+      flex: none;
+      border: 1px solid var(--line-strong);
+      border-radius: 50%;
+    }
+
+    .swatch-white { background: #ffffff; }
+    .swatch-black { background: #000000; border-color: #000000; }
+
+    /* ------------------------------------------------------------
+       宽度滑块
+       ------------------------------------------------------------ */
+    .range {
+      -webkit-appearance: none;
+      appearance: none;
+      display: block;
+      width: 100%;
+      height: 16px;
+      margin: 9px 0 2px;
+      padding: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .range::-webkit-slider-runnable-track {
+      height: 2px;
+      border-radius: 2px;
+      background: linear-gradient(
+        to right,
+        var(--ink) 0%,
+        var(--ink) var(--fill, 33.33%),
+        var(--line-strong) var(--fill, 33.33%),
+        var(--line-strong) 100%
+      );
+    }
+
+    .range::-moz-range-track {
+      height: 2px;
+      border-radius: 2px;
+      background: var(--line-strong);
+    }
+
+    .range::-moz-range-progress {
+      height: 2px;
+      border-radius: 2px;
+      background: var(--ink);
+    }
+
+    .range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      margin-top: -6px;
+      border: 2px solid var(--panel);
+      border-radius: 50%;
+      background: var(--ink);
+      box-shadow: 0 0 0 1px var(--ink);
+    }
+
+    .range::-moz-range-thumb {
+      width: 10px;
+      height: 10px;
+      border: 2px solid var(--panel);
+      border-radius: 50%;
+      background: var(--ink);
+      box-shadow: 0 0 0 1px var(--ink);
+    }
+
+    .range:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+
+    .range-scale {
+      display: flex;
+      justify-content: space-between;
+      color: var(--faint);
+      font-family: var(--mono-font);
+      font-size: 8px;
+      letter-spacing: 0.02em;
+    }
+
+    /* ------------------------------------------------------------
+       文本输入
+       ------------------------------------------------------------ */
+    .text-input {
+      display: block;
+      width: 100%;
+      height: 41px;
+      padding: 0 11px;
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      background: #fff;
+      color: var(--ink);
+      font-size: 11px;
+      letter-spacing: 0.015em;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .text-input::placeholder { color: var(--placeholder); }
+
+    .text-input:hover { border-color: var(--line-strong); }
+
+    .text-input:focus {
+      outline: none;
+      border-color: var(--ink);
+      box-shadow: inset 0 0 0 1px var(--ink);
+    }
+
+    /* ------------------------------------------------------------
+       字体选择
+       ------------------------------------------------------------ */
+    .font-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .font-option { position: relative; display: block; min-width: 0; }
+
+    .font-inner {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-height: 58px;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      cursor: pointer;
+      transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+    }
+
+    .font-option:hover .font-inner { border-color: var(--line-strong); }
+
+    .font-option .choice-input:checked + .font-inner {
+      border-color: var(--ink);
+      background: var(--ink);
+      color: var(--panel);
+    }
+
+    .font-option .choice-input:focus-visible + .font-inner {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    .font-sample {
+      width: 31px;
+      flex: none;
+      color: var(--ink);
+      font-size: 22px;
+      font-weight: 400;
+      line-height: 1;
+    }
+
+    .font-option .choice-input:checked + .font-inner .font-sample {
+      color: var(--panel);
+    }
+
+    .font-info { min-width: 0; }
+
+    .font-info strong {
+      display: block;
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+    }
+
+    .font-info small {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 7.5px;
+      line-height: 1.35;
+      letter-spacing: 0.01em;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .font-option .choice-input:checked + .font-inner .font-info small {
+      color: rgba(251, 250, 247, 0.58);
+    }
+
+    .font-serif { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 500; }
+    .font-sans { font-family: "Inter", var(--ui-font); }
+    .font-mono { font-family: "Space Mono", var(--mono-font); }
+    .font-chinese { font-family: "LXGWWenKai", "Kaiti SC", "STKaiti", serif; }
+
+    .field-hint {
+      margin: 10px 0 0;
+      color: var(--faint);
+      font-size: 8.5px;
+      line-height: 1.6;
+      letter-spacing: 0.02em;
+    }
+
+    /* ------------------------------------------------------------
+       底部下载区
+       ------------------------------------------------------------ */
+    .panel-foot {
+      flex: none;
+      padding: 16px 28px 19px;
+      border-top: 1px solid var(--line-strong);
+      background: var(--panel);
+    }
+
+    .download-row {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .download-current {
+      flex: none;
+      width: 82px;
+      min-height: 51px;
+      padding: 0 10px;
+      border: 1px solid var(--line-strong);
+      border-radius: 2px;
+      background: var(--field);
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.04em;
+      transition: border-color 150ms ease, color 150ms ease;
+    }
+
+    .download-current:not(:disabled):hover {
+      border-color: var(--ink);
+      color: var(--ink);
+    }
+
+    .download-current:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .download-btn {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-width: 0;
+      min-height: 51px;
+      padding: 0 17px;
+      border: 0;
+      border-radius: 2px;
+      background: var(--ink);
+      color: #fff;
+      transition: opacity 150ms ease;
+    }
+
+    .download-btn:not(:disabled):hover { opacity: 0.84; }
+
+    .download-btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    .btn-label {
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+    }
+
+    .btn-meta {
+      color: rgba(255, 255, 255, 0.52);
+      font-family: var(--mono-font);
+      font-size: 8px;
+      letter-spacing: 0.06em;
+    }
+
+    .privacy-line {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin: 11px 0 0;
+      color: var(--faint);
+      font-size: 8.5px;
+      line-height: 1.5;
+      letter-spacing: 0.02em;
+    }
+
+    .privacy-mark {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--faint);
+      flex: none;
+    }
+
+    /* ============================================================
+       拖拽覆盖层
+       ============================================================ */
+    .drop-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: grid;
+      place-items: center;
+      padding: 32px;
+      background: rgba(245, 243, 238, 0.9);
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 140ms ease, visibility 140ms ease;
+    }
+
+    body.is-dragging .drop-overlay {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .drop-overlay-card {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      padding: 34px 52px;
+      border: 1px dashed var(--line-strong);
+      background: var(--panel);
+      box-shadow: 0 24px 60px rgba(35, 30, 24, 0.08);
+    }
+
+    .drop-overlay-plus {
+      width: 28px;
+      height: 28px;
+      position: relative;
+      flex: none;
+    }
+
+    .drop-overlay-plus::before,
+    .drop-overlay-plus::after {
+      content: "";
+      position: absolute;
+      background: var(--ink);
+    }
+
+    .drop-overlay-plus::before {
+      width: 1px;
+      height: 28px;
+      left: 13.5px;
+      top: 0;
+    }
+
+    .drop-overlay-plus::after {
+      width: 28px;
+      height: 1px;
+      left: 0;
+      top: 13.5px;
+    }
+
+    .drop-overlay-copy strong {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+    }
+
+    .drop-overlay-copy span {
+      display: block;
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 9px;
+      letter-spacing: 0.04em;
+    }
+
+    /* ============================================================
+       响应式
+       ============================================================ */
+    @media (max-width: 980px) {
+      body { overflow: auto; }
+
+      .app {
+        grid-template-columns: 1fr;
+        height: auto;
+        min-height: 100vh;
+        min-height: 100dvh;
+      }
+
+      .stage {
+        min-height: 72vh;
+        padding: 20px 20px 16px;
+      }
+
+      .preview-shell {
+        min-height: 46vh;
+        padding: 20px 0 12px;
+      }
+
+      .panel {
+        border-top: 1px solid var(--line-strong);
+        border-left: 0;
+      }
+
+      .panel-scroll {
+        overflow: visible;
+        padding: 24px 22px 4px;
+      }
+
+      .panel-foot {
+        position: sticky;
+        bottom: 0;
+        z-index: 5;
+        padding: 14px 22px 17px;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .stage { min-height: 64vh; padding: 16px 14px 12px; }
+      .stage-head { padding-bottom: 14px; }
+      .brand-copy h1 { font-size: 18px; }
+      .empty-state { gap: 20px; padding: 20px; }
+      .stage-foot { align-items: flex-start; flex-direction: column; gap: 8px; }
+      .meta-text { max-width: 100%; }
+      .panel-scroll { padding: 22px 18px 2px; }
+      .panel-foot { padding: 13px 18px 16px; }
+      .font-grid { gap: 7px; }
+      .filmstrip { padding: 9px 0 10px; }
+      .photo-thumb { width: 58px; height: 42px; }
+    }
+
+    /* 常见的 900px 左右桌面窗口：适度压缩纵向间距，
+       让四个字体选项在首屏完整可见；更高的窗口保持原有留白。 */
+    @media (min-width: 981px) and (max-height: 1008px) {
+      .panel-scroll { padding: 20px 28px 4px; }
+      .control-section { padding: 16px 0; }
+      .section-head { margin-bottom: 12px; }
+      .field { margin-top: 12px; }
+      .dropzone { min-height: 78px; }
+      .text-input { height: 39px; }
+      .font-inner { min-height: 52px; padding: 6px 10px; }
+      .panel-foot { padding: 12px 28px 14px; }
+      .privacy-line { margin-top: 9px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- ==================== 左侧：预览区 ==================== -->
+    <main class="stage" aria-label="照片预览区">
+      <header class="stage-head">
+        <div class="brand">
+          <span class="brand-rule" aria-hidden="true"></span>
+          <div class="brand-copy">
+            <h1>相框</h1>
+            <p>照片边框水印</p>
+          </div>
+        </div>
+        <span class="local-mark">
+          <span class="local-dot" aria-hidden="true"></span>
+          仅本地处理
+        </span>
+      </header>
+
+      <div class="preview-shell" id="previewShell">
+        <div class="empty-state" id="emptyState">
+          <div class="empty-frame" aria-hidden="true">
+            <span class="empty-plus"></span>
+          </div>
+          <div>
+            <p class="empty-title" id="emptyTitle">拖入照片，开始制作</p>
+            <p class="empty-sub" id="emptySub">JPG · PNG · WEBP&nbsp;&nbsp;/&nbsp;&nbsp;支持批量导入，照片不会离开设备</p>
+          </div>
+        </div>
+        <canvas id="previewCanvas" class="preview-canvas" hidden aria-label="照片边框水印预览"></canvas>
+      </div>
+
+      <!-- 批量导入后显示：点击缩略图切换当前照片 -->
+      <div class="filmstrip" id="filmstrip" hidden aria-label="已导入的照片">
+        <div class="filmstrip-top">
+          <span class="filmstrip-title">
+            已导入 <strong id="batchCount">0</strong> 张照片&nbsp;&nbsp;·&nbsp;&nbsp;点击缩略图切换
+          </span>
+          <button class="filmstrip-remove" id="removePhotoBtn" type="button">移除当前</button>
+        </div>
+        <div class="photo-list" id="photoList" role="list"></div>
+      </div>
+
+      <footer class="stage-foot">
+        <div class="stage-foot-left">
+          <span class="layout-tag" id="layoutTag" hidden>
+            <span class="layout-mark" aria-hidden="true"></span>
+            <span id="layoutText">单行左右分布</span>
+          </span>
+          <span class="render-status" id="renderStatus" role="status" aria-live="polite" hidden>
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="statusText"></span>
+            <button class="status-retry" id="retryBtn" type="button" hidden>重试</button>
+          </span>
+        </div>
+        <span class="meta-text" id="metaText"></span>
+      </footer>
+    </main>
+
+    <!-- ==================== 右侧：控制面板 ==================== -->
+    <aside class="panel" aria-label="边框与水印参数">
+      <div class="panel-scroll">
+        <section class="control-section">
+          <div class="section-head">
+            <span class="section-num">01</span>
+            <h2 class="section-title">照片</h2>
+          </div>
+
+          <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="上传照片">
+            <div class="drop-initial" id="dropInitial">
+              <span class="drop-plus" aria-hidden="true">+</span>
+              <div class="drop-copy">
+                <strong>拖拽照片到这里</strong>
+                <span>或点击选择文件，可多选</span>
+              </div>
+            </div>
+            <div class="drop-loaded" id="dropLoaded" hidden>
+              <svg class="file-icon" viewBox="0 0 31 38" fill="none" aria-hidden="true">
+                <rect x="0.5" y="0.5" width="30" height="37" stroke="currentColor"/>
+                <path d="M5 28.5L11.2 20L16.2 25.6L19.6 21.4L26 28.5H5Z" stroke="currentColor" stroke-linejoin="round"/>
+                <circle cx="21" cy="11" r="2.7" stroke="currentColor"/>
+              </svg>
+              <div class="file-copy">
+                <strong id="fileName">—</strong>
+                <span id="fileMeta"></span>
+              </div>
+              <span class="replace-hint">添加</span>
+            </div>
+          </div>
+          <p class="upload-error" id="uploadError" role="alert" hidden></p>
+        </section>
+
+        <section class="control-section">
+          <div class="section-head">
+            <span class="section-num">02</span>
+            <h2 class="section-title">边框</h2>
+          </div>
+
+          <div class="field">
+            <span class="field-label" id="borderModeLabel">边框模式</span>
+            <div class="segmented" role="radiogroup" aria-labelledby="borderModeLabel">
+              <label>
+                <input class="choice-input" type="radio" name="borderMode" value="wide" checked>
+                <span>底部加宽</span>
+              </label>
+              <label>
+                <input class="choice-input" type="radio" name="borderMode" value="thin">
+                <span>均匀细边</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="field">
+            <span class="field-label" id="borderColorLabel">边框颜色</span>
+            <div class="color-grid" role="radiogroup" aria-labelledby="borderColorLabel">
+              <label class="color-option">
+                <input class="choice-input" type="radio" name="borderColor" value="white" checked>
+                <span class="color-inner">
+                  <span class="swatch swatch-white" aria-hidden="true"></span>
+                  纯白
+                </span>
+              </label>
+              <label class="color-option">
+                <input class="choice-input" type="radio" name="borderColor" value="black">
+                <span class="color-inner">
+                  <span class="swatch swatch-black" aria-hidden="true"></span>
+                  纯黑
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <span>边框宽度&nbsp;&nbsp;·&nbsp;&nbsp;短边占比</span>
+              <output id="widthValue" for="widthRange">4%</output>
+            </div>
+            <input
+              class="range"
+              id="widthRange"
+              type="range"
+              min="2"
+              max="8"
+              step="1"
+              value="4"
+              style="--fill: 33.33%"
+              aria-label="边框宽度，占照片短边的百分比"
+            >
+            <div class="range-scale" aria-hidden="true">
+              <span>2%</span>
+              <span>8%</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="control-section">
+          <div class="section-head">
+            <span class="section-num">03</span>
+            <h2 class="section-title">文字</h2>
+            <span class="section-note">EXIF 自动填入</span>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="modelInput">相机型号</label>
+            <input
+              class="text-input"
+              id="modelInput"
+              type="text"
+              maxlength="80"
+              placeholder="例如 FUJIFILM X-T5"
+              autocomplete="off"
+              spellcheck="false"
+            >
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="dateInput">日期</label>
+            <input
+              class="text-input"
+              id="dateInput"
+              type="text"
+              maxlength="20"
+              placeholder="YYYY.MM.DD"
+              autocomplete="off"
+              spellcheck="false"
+            >
+          </div>
+        </section>
+
+        <section class="control-section">
+          <div class="section-head">
+            <span class="section-num">04</span>
+            <h2 class="section-title">字体</h2>
+            <span class="section-note">用于型号</span>
+          </div>
+
+          <div class="font-grid" role="radiogroup" aria-label="相机型号字体">
+            <label class="font-option">
+              <input class="choice-input" type="radio" name="fontFamily" value="serif" checked>
+              <span class="font-inner">
+                <span class="font-sample font-serif" aria-hidden="true">Aa</span>
+                <span class="font-info">
+                  <strong>衬线</strong>
+                  <small>Cormorant Garamond</small>
+                </span>
+              </span>
+            </label>
+            <label class="font-option">
+              <input class="choice-input" type="radio" name="fontFamily" value="sans">
+              <span class="font-inner">
+                <span class="font-sample font-sans" aria-hidden="true">Aa</span>
+                <span class="font-info">
+                  <strong>无衬线</strong>
+                  <small>Inter</small>
+                </span>
+              </span>
+            </label>
+            <label class="font-option">
+              <input class="choice-input" type="radio" name="fontFamily" value="mono">
+              <span class="font-inner">
+                <span class="font-sample font-mono" aria-hidden="true">Aa</span>
+                <span class="font-info">
+                  <strong>等宽</strong>
+                  <small>Space Mono</small>
+                </span>
+              </span>
+            </label>
+            <label class="font-option">
+              <input class="choice-input" type="radio" name="fontFamily" value="chinese">
+              <span class="font-inner">
+                <span class="font-sample font-chinese" aria-hidden="true">文</span>
+                <span class="font-info">
+                  <strong>中文</strong>
+                  <small>霞鹜文楷</small>
+                </span>
+              </span>
+            </label>
+          </div>
+          <p class="field-hint">日期固定使用 Space Mono。英文内容渲染时自动转为大写。</p>
+        </section>
+      </div>
+
+      <footer class="panel-foot">
+        <div class="download-row">
+          <button class="download-current" id="downloadCurrentBtn" type="button" disabled hidden>
+            当前
+          </button>
+          <button class="download-btn" id="downloadBtn" type="button" disabled>
+            <span class="btn-label" id="downloadLabel">下载照片</span>
+            <span class="btn-meta" id="downloadMeta">JPG · 95%</span>
+          </button>
+        </div>
+        <p class="privacy-line">
+          <span class="privacy-mark" aria-hidden="true"></span>
+          <span id="footerNote" aria-live="polite">照片只在本机处理，不会上传</span>
+        </p>
+      </footer>
+    </aside>
+  </div>
+
+  <!-- 拖拽时覆盖整个窗口的提示层 -->
+  <div class="drop-overlay" aria-hidden="true">
+    <div class="drop-overlay-card">
+      <span class="drop-overlay-plus"></span>
+      <div class="drop-overlay-copy">
+        <strong>松开以批量载入照片</strong>
+        <span>照片只会留在你的设备上</span>
+      </div>
+    </div>
+  </div>
+
+  <input id="fileInput" type="file" accept="image/*" multiple hidden>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ============================================================
+         一、常量与状态
+         ============================================================ */
+
+      const EXIFR_CDN = 'https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js';
+
+      // 四个可选字体。日期字体固定使用其中的 Space Mono。
+      // 字距单位为 em，绘制时换算成「字号 × 字距」的逐字符前进量。
+      const FONT_DEFS = {
+        serif: {
+          key: 'serif',
+          family: 'Cormorant Garamond',
+          stack: '"Cormorant Garamond", "Songti SC", serif',
+          weight: 500,
+          letterSpacing: 0.08,
+          sample: 'AaBbCc0123456789',
+          href: 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&display=swap'
+        },
+        sans: {
+          key: 'sans',
+          family: 'Inter',
+          stack: '"Inter", "Helvetica Neue", Arial, sans-serif',
+          weight: 400,
+          letterSpacing: 0.05,
+          sample: 'AaBbCc0123456789',
+          href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400&display=swap'
+        },
+        mono: {
+          key: 'mono',
+          family: 'Space Mono',
+          stack: '"Space Mono", "SFMono-Regular", Consolas, monospace',
+          weight: 400,
+          letterSpacing: 0.03,
+          sample: 'AaBbCc0123456789',
+          href: 'https://fonts.googleapis.com/css2?family=Space+Mono:wght@400&display=swap'
+        },
+        chinese: {
+          key: 'chinese',
+          family: 'LXGWWenKai',
+          stack: '"LXGWWenKai", "Kaiti SC", "STKaiti", "Songti SC", serif',
+          weight: 400,
+          letterSpacing: 0.05,
+          sample: '霞鹜文楷水印',
+          href: 'https://cdn.jsdelivr.net/gh/satouriko/LxgwWenKai_Webfonts@v1.101/dist/LXGWWenKai-Regular.css'
+        }
+      };
+
+      const DATE_FONT = FONT_DEFS.mono;
+      const DEFAULT_EMPTY_TITLE = '拖入照片，开始制作';
+      const DEFAULT_EMPTY_SUB = 'JPG · PNG · WEBP\u00a0\u00a0/\u00a0\u00a0支持批量导入，照片不会离开设备';
+      const DEFAULT_FOOTNOTE = '照片只在本机处理，不会上传';
+      const IMAGE_MIME_RE = /^image\//i;
+
+      // 批量状态：
+      // photos 保存每张照片的文件、缩略图和独立参数；
+      // photo 只保存“当前照片”已解码的原图，切换时释放，避免批量导入占满内存。
+      const state = {
+        photos: [],
+        activeId: null,
+        nextPhotoId: 1,
+        photo: null,
+        fileName: '',
+        decodeToken: 0,
+        renderRevision: 0,
+        hasPreview: false,
+        loadingImage: false,
+        importing: false,
+        importToken: 0,
+        rendering: false,
+        exporting: false,
+        exportingAll: false,
+        exportProgress: 0,
+        fontError: null
+      };
+
+      let rafId = 0;
+      let footnoteTimer = 0;
+      let exifrPromise = null;
+      const stylesheetPromises = new Map();
+      let measureCtx = null;
+
+      const els = {};
+
+      /* ============================================================
+         二、通用小工具
+         ============================================================ */
+
+      function clamp(value, min, max) {
+        return Math.min(max, Math.max(min, value));
+      }
+
+      function delay(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      function withTimeout(promise, ms, message) {
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error(message)), ms);
+          promise.then(
+            (value) => {
+              clearTimeout(timer);
+              resolve(value);
+            },
+            (error) => {
+              clearTimeout(timer);
+              reject(error);
+            }
+          );
+        });
+      }
+
+      function getCanvasContext() {
+        if (!measureCtx) {
+          const canvas = document.createElement('canvas');
+          measureCtx = canvas.getContext('2d');
+        }
+        return measureCtx;
+      }
+
+      function fontString(def, size) {
+        return `${def.weight} ${Math.max(size, 0.1)}px ${def.stack}`;
+      }
+
+      function letterSpacedWidth(ctx, def, size, text) {
+        if (!text) return 0;
+        ctx.font = fontString(def, size);
+        const chars = Array.from(text);
+        let width = 0;
+        for (let i = 0; i < chars.length; i += 1) {
+          width += ctx.measureText(chars[i]).width;
+          // 最后一个字符之后不加字距，避免右侧锚点出现多余留白
+          if (i < chars.length - 1) width += size * def.letterSpacing;
+        }
+        return width;
+      }
+
+      // 按目标宽度等比缩字号，并保留一点安全余量，确保不溢出。
+      function sizeForWidth(def, startSize, text, maxWidth) {
+        if (!text || maxWidth <= 0) return startSize;
+        let size = startSize;
+        for (let i = 0; i < 4; i += 1) {
+          const width = letterSpacedWidth(getCanvasContext(), def, size, text);
+          if (width <= maxWidth || width <= 0) break;
+          size *= (maxWidth / width) * 0.998;
+        }
+        return Math.max(size, 0.1);
+      }
+
+      function inkMetrics(def, size, text) {
+        if (!text) return { ascent: 0, descent: 0 };
+        const ctx = getCanvasContext();
+        ctx.font = fontString(def, size);
+        const metrics = ctx.measureText(text);
+        let ascent = metrics.actualBoundingBoxAscent;
+        let descent = metrics.actualBoundingBoxDescent;
+
+        // 极少数环境不返回真实墨迹边界，退回到保守估计。
+        if (!Number.isFinite(ascent) || !Number.isFinite(descent) || (ascent === 0 && descent === 0)) {
+          ascent = size * 0.72;
+          descent = size * 0.2;
+        }
+        return { ascent, descent };
+      }
+
+      function makeRow(def, size, text, x, color, outline) {
+        const metric = inkMetrics(def, size, text);
+        return {
+          text,
+          size,
+          x,
+          color,
+          outline,
+          ascent: metric.ascent,
+          descent: metric.descent,
+          font: fontString(def, size),
+          letterSpacingEm: def.letterSpacing,
+          baseline: 0
+        };
+      }
+
+      /* ============================================================
+         三、字体加载
+         ============================================================ */
+
+      // 每个字体只在第一次被选择时动态插入对应的 <link>。
+      function ensureStylesheet(def) {
+        const key = def.family;
+        if (stylesheetPromises.has(key)) return stylesheetPromises.get(key);
+
+        const promise = new Promise((resolve, reject) => {
+          const link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = def.href;
+          link.dataset.frameFont = key;
+          link.addEventListener('load', () => resolve(), { once: true });
+          link.addEventListener('error', () => {
+            stylesheetPromises.delete(key);
+            link.remove();
+            reject(new Error(`字体样式加载失败：${def.family}`));
+          }, { once: true });
+          document.head.appendChild(link);
+        });
+
+        promise.catch(() => {
+          if (stylesheetPromises.get(key) === promise) stylesheetPromises.delete(key);
+        });
+
+        stylesheetPromises.set(key, promise);
+        return promise;
+      }
+
+      // 等样式表就绪后，再确认“实际要绘制的文字”所需字形已经可绘制，才允许重绘。
+      // 直接检查实际文本，避免字体只加载了示例字形、却在正文里回退到系统字体。
+      async function loadFontForText(def, text) {
+        await ensureStylesheet(def);
+        const spec = `${def.weight} 64px "${def.family}"`;
+        const probe = text || def.sample;
+        await document.fonts.load(spec, probe);
+        if (!document.fonts.check(spec, probe)) {
+          throw new Error(`字体未就绪：${def.family}`);
+        }
+      }
+
+      async function ensureFontsForOptions(options) {
+        const tasks = [];
+        if (options.modelText) {
+          tasks.push(loadFontForText(FONT_DEFS[options.fontKey] || FONT_DEFS.serif, options.modelText));
+        }
+        if (options.dateText) {
+          tasks.push(loadFontForText(DATE_FONT, options.dateText));
+        }
+        if (!tasks.length) return;
+        await Promise.all(tasks.map((task) =>
+          withTimeout(task, 15000, '字体加载超时')
+        ));
+      }
+
+      // 页面启动时只预热默认衬线字体和日期字体，其余字体等用户选择时再加载。
+      function warmDefaultFonts() {
+        ensureStylesheet(FONT_DEFS.serif).catch(() => {});
+        ensureStylesheet(DATE_FONT).catch(() => {});
+        document.fonts.load(`500 64px "${FONT_DEFS.serif.family}"`, FONT_DEFS.serif.sample).catch(() => {});
+        document.fonts.load(`400 64px "${DATE_FONT.family}"`, DATE_FONT.sample).catch(() => {});
+      }
+
+      /* ============================================================
+         四、EXIF 读取
+         ============================================================ */
+
+      function startExifrLoad() {
+        if (exifrPromise) return exifrPromise;
+        exifrPromise = new Promise((resolve) => {
+          const script = document.createElement('script');
+          script.src = EXIFR_CDN;
+          script.async = true;
+          script.onload = () => resolve(window.exifr || null);
+          script.onerror = () => resolve(null);
+          document.head.appendChild(script);
+        });
+        return exifrPromise;
+      }
+
+      function extractExifText(value) {
+        if (Array.isArray(value)) return extractExifText(value[0]);
+        if (value === undefined || value === null) return '';
+        return String(value).trim();
+      }
+
+      function tidyMakeName(value) {
+        return value
+          .replace(/\s+(CORPORATION|INCORPORATED|CORP\.?|INC\.?|CO\.?,?\s*LTD\.?|COMPANY|GMBH)$/i, '')
+          .replace(/[\s,]+$/, '')
+          .trim();
+      }
+
+      function combineCamera(makeValue, modelValue) {
+        const make = tidyMakeName(extractExifText(makeValue));
+        const model = extractExifText(modelValue);
+        if (!make) return model;
+        if (!model) return make;
+
+        const compact = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (compact(model).startsWith(compact(make))) return model;
+        return `${make} ${model}`;
+      }
+
+      function formatDateValue(value) {
+        let date = null;
+
+        if (value instanceof Date && !Number.isNaN(value.getTime())) {
+          date = value;
+        } else if (typeof value === 'string') {
+          const match = value.match(/^(\d{4})[:\-.](\d{2})[:\-.](\d{2})/);
+          if (match) return `${match[1]}.${match[2]}.${match[3]}`;
+          const parsed = new Date(value);
+          if (!Number.isNaN(parsed.getTime())) date = parsed;
+        }
+
+        if (!date) return '';
+        const year = date.getFullYear();
+        if (year < 1000 || year > 9999) return '';
+        return [
+          String(year).padStart(4, '0'),
+          String(date.getMonth() + 1).padStart(2, '0'),
+          String(date.getDate()).padStart(2, '0')
+        ].join('.');
+      }
+
+      function pickDateFromExif(data) {
+        const keys = ['DateTimeOriginal', 'CreateDate', 'ModifyDate'];
+        for (const key of keys) {
+          const raw = Array.isArray(data[key]) ? data[key][0] : data[key];
+          const formatted = formatDateValue(raw);
+          if (formatted) return formatted;
+        }
+        return '';
+      }
+
+      // 单张照片的 EXIF 只填入它自己的参数；填写后不打扰用户当前编辑。
+      async function fillExifForPhoto(item) {
+        try {
+          let library = null;
+          try {
+            library = await Promise.race([
+              startExifrLoad(),
+              delay(3000).then(() => null)
+            ]);
+          } catch (error) {
+            return;
+          }
+          if (!library || item.removed) return;
+
+          let data = null;
+          try {
+            // 读取失败或照片没有 EXIF 时保持留空，不报错、不弹提示。
+            data = await library.parse(item.file);
+          } catch (error) {
+            return;
+          }
+          if (!data || item.removed || !state.photos.includes(item)) return;
+
+          let changed = false;
+          if (!item.settings.modelDirty) {
+            const camera = combineCamera(data.Make, data.Model);
+            if (camera) {
+              item.settings.modelText = camera;
+              changed = true;
+            }
+          }
+          if (!item.settings.dateDirty) {
+            const date = pickDateFromExif(data);
+            if (date) {
+              item.settings.dateText = date;
+              changed = true;
+            }
+          }
+
+          // 只有该照片仍是当前照片时才同步输入框并重绘。
+          if (changed && item.id === state.activeId) {
+            if (!item.settings.modelDirty) els.modelInput.value = item.settings.modelText;
+            if (!item.settings.dateDirty) els.dateInput.value = item.settings.dateText;
+            requestRender();
+          }
+        } finally {
+          // 无论成功、无 EXIF 还是库加载失败，都标记结束，批量导出可据此等待。
+          item.exifDone = true;
+        }
+      }
+
+      /* ============================================================
+         五、读取图片
+         ============================================================ */
+
+      function loadImageElement(url) {
+        return new Promise((resolve, reject) => {
+          const image = new Image();
+          image.onload = () => resolve(image);
+          image.onerror = () => reject(new Error('图片解码失败'));
+          image.src = url;
+        });
+      }
+
+      async function decodePhoto(file) {
+        // 优先使用 createImageBitmap，并让浏览器按 EXIF 方向自动转正。
+        if (typeof createImageBitmap === 'function') {
+          let bitmap = null;
+          try {
+            bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+          } catch (error) {
+            try {
+              bitmap = await createImageBitmap(file);
+            } catch (fallbackError) {
+              bitmap = null;
+            }
+          }
+          if (bitmap) {
+            if (!bitmap.width || !bitmap.height) {
+              if (typeof bitmap.close === 'function') bitmap.close();
+              throw new Error('图片尺寸无效');
+            }
+            return {
+              source: bitmap,
+              width: bitmap.width,
+              height: bitmap.height,
+              dispose() {
+                if (typeof bitmap.close === 'function') bitmap.close();
+              }
+            };
+          }
+        }
+
+        const objectUrl = URL.createObjectURL(file);
+        try {
+          const image = await loadImageElement(objectUrl);
+          return {
+            source: image,
+            width: image.naturalWidth,
+            height: image.naturalHeight,
+            dispose() {
+              URL.revokeObjectURL(objectUrl);
+            }
+          };
+        } catch (error) {
+          URL.revokeObjectURL(objectUrl);
+          throw error;
+        }
+      }
+
+      function disposePhoto(photo) {
+        if (!photo) return;
+        try {
+          photo.dispose();
+        } catch (error) {
+          // 释放失败不影响界面。
+        }
+      }
+
+      function formatFileSize(bytes) {
+        if (!Number.isFinite(bytes) || bytes <= 0) return '';
+        if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+      }
+
+      function updateFileUI(item) {
+        const name = item.name || '照片';
+        els.fileName.textContent = name;
+        els.fileName.title = name;
+        const size = formatFileSize(item.file.size);
+        els.fileMeta.textContent = `${item.width} × ${item.height}${size ? ` · ${size}` : ''}`;
+        els.dropInitial.hidden = true;
+        els.dropLoaded.hidden = false;
+        els.dropzone.classList.add('has-file');
+        const countText = state.photos.length > 1 ? `当前共 ${state.photos.length} 张，` : '';
+        els.dropzone.setAttribute('aria-label', `${countText}已载入 ${name}，点击继续添加照片`);
+      }
+
+      function setEmptyCopy(title, subtitle) {
+        els.emptyTitle.textContent = title;
+        els.emptySub.textContent = subtitle;
+      }
+
+      function resetEmptyCopy() {
+        setEmptyCopy(DEFAULT_EMPTY_TITLE, DEFAULT_EMPTY_SUB);
+      }
+
+      function getPhotoItem(id) {
+        return state.photos.find((item) => item.id === id) || null;
+      }
+
+      function getActivePhotoItem() {
+        return getPhotoItem(state.activeId);
+      }
+
+      // 批量导入时，新照片沿用当前照片的边框样式，但文字始终从各自的 EXIF 开始。
+      function readStyleFromForm() {
+        const borderModeInput = document.querySelector('input[name="borderMode"]:checked');
+        const borderColorInput = document.querySelector('input[name="borderColor"]:checked');
+        const fontInput = document.querySelector('input[name="fontFamily"]:checked');
+        return {
+          borderMode: borderModeInput ? borderModeInput.value : 'wide',
+          borderColor: borderColorInput ? borderColorInput.value : 'white',
+          widthPct: Number(els.widthRange.value),
+          fontKey: fontInput ? fontInput.value : 'serif'
+        };
+      }
+
+      // 缩略图只存一张小尺寸 dataURL；原图解码后立即释放，批量照片不会常驻大量像素内存。
+      function createThumbnail(decoded) {
+        const width = 96;
+        const height = 72;
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#e9e6e0';
+        ctx.fillRect(0, 0, width, height);
+        const scale = Math.max(width / decoded.width, height / decoded.height);
+        const sourceW = width / scale;
+        const sourceH = height / scale;
+        const sourceX = (decoded.width - sourceW) / 2;
+        const sourceY = (decoded.height - sourceH) / 2;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(
+          decoded.source,
+          sourceX,
+          sourceY,
+          sourceW,
+          sourceH,
+          0,
+          0,
+          width,
+          height
+        );
+        return canvas.toDataURL('image/jpeg', 0.72);
+      }
+
+      async function addPhotoFromFile(file, baseStyle) {
+        const decoded = await decodePhoto(file);
+        try {
+          return {
+            id: state.nextPhotoId++,
+            file,
+            name: file.name || `photo-${state.nextPhotoId}`,
+            width: decoded.width,
+            height: decoded.height,
+            thumb: createThumbnail(decoded),
+            removed: false,
+            exifDone: false,
+            settings: {
+              borderMode: baseStyle.borderMode,
+              borderColor: baseStyle.borderColor,
+              widthPct: baseStyle.widthPct,
+              fontKey: baseStyle.fontKey,
+              modelText: '',
+              dateText: '',
+              modelDirty: false,
+              dateDirty: false
+            }
+          };
+        } finally {
+          // 缩略图完成后释放全尺寸位图，等选中时再按需解码。
+          disposePhoto(decoded);
+        }
+      }
+
+      function renderPhotoList() {
+        const show = state.photos.length > 1;
+        els.filmstrip.hidden = !show;
+        els.batchCount.textContent = String(state.photos.length);
+        els.photoList.replaceChildren();
+        if (!show) return;
+
+        for (let index = 0; index < state.photos.length; index += 1) {
+          const item = state.photos[index];
+          const wrap = document.createElement('div');
+          wrap.className = 'photo-item';
+          wrap.setAttribute('role', 'listitem');
+
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'photo-thumb';
+          button.title = item.name;
+          button.setAttribute('aria-label', `切换到第 ${index + 1} 张：${item.name}`);
+          button.setAttribute('aria-pressed', item.id === state.activeId ? 'true' : 'false');
+          if (item.id === state.activeId) wrap.classList.add('is-active');
+
+          const image = new Image();
+          image.src = item.thumb;
+          image.alt = '';
+          image.draggable = false;
+
+          const number = document.createElement('span');
+          number.className = 'photo-index';
+          number.textContent = String(index + 1);
+
+          button.appendChild(image);
+          button.appendChild(number);
+          button.addEventListener('click', () => {
+            if (state.exporting || state.importing) return;
+            void selectPhoto(item.id);
+          });
+          wrap.appendChild(button);
+          els.photoList.appendChild(wrap);
+        }
+
+        // 选中项尽量保持在缩略图条的可见范围内。
+        const activeItem = els.photoList.querySelector('.photo-item.is-active');
+        if (activeItem) {
+          const listRect = els.photoList.getBoundingClientRect();
+          const itemRect = activeItem.getBoundingClientRect();
+          const target = els.photoList.scrollLeft
+            + (itemRect.left - listRect.left)
+            - (listRect.width - itemRect.width) / 2;
+          els.photoList.scrollLeft = Math.max(0, target);
+        }
+      }
+
+      function resetEmptyUI() {
+        state.activeId = null;
+        state.photo = null;
+        state.fileName = '';
+        state.loadingImage = false;
+        state.hasPreview = false;
+        state.fontError = null;
+        els.previewCanvas.hidden = true;
+        els.emptyState.hidden = false;
+        els.layoutTag.hidden = true;
+        els.metaText.textContent = '';
+        els.modelInput.value = '';
+        els.dateInput.value = '';
+        els.dropInitial.hidden = false;
+        els.dropLoaded.hidden = true;
+        els.dropzone.classList.remove('has-file');
+        els.dropzone.setAttribute('aria-label', '上传照片，可一次选择多张');
+        els.uploadError.hidden = true;
+        els.uploadError.textContent = '';
+        els.dropzone.setAttribute('aria-busy', 'false');
+        resetEmptyCopy();
+        setRenderStatus('', '');
+        renderPhotoList();
+        syncDownloadButtons();
+      }
+
+      // 切换当前照片：先保存上张照片的参数，再按需解码新照片，旧位图立即释放。
+      async function selectPhoto(id) {
+        const item = getPhotoItem(id);
+        if (!item || state.exporting) return;
+        if (state.activeId === id && state.photo) {
+          updateFileUI(item);
+          renderPhotoList();
+          return;
+        }
+
+        saveActiveFormToPhoto();
+
+        state.activeId = id;
+        state.fileName = item.name;
+        state.hasPreview = false;
+        state.fontError = null;
+        state.loadingImage = true;
+        state.renderRevision += 1;
+        state.decodeToken += 1;
+        const token = state.decodeToken;
+
+        const oldPhoto = state.photo;
+        state.photo = null;
+        disposePhoto(oldPhoto);
+
+        els.uploadError.hidden = true;
+        els.uploadError.textContent = '';
+        els.previewCanvas.hidden = true;
+        els.layoutTag.hidden = true;
+        els.metaText.textContent = '';
+        setEmptyCopy('正在准备预览…', '正在解码照片');
+        els.emptyState.hidden = false;
+        updateFileUI(item);
+        syncFormFromSettings(item.settings);
+        renderPhotoList();
+        syncDownloadButtons();
+
+        // 当前选择字体的样式表提前插入，缩短后面的等待。
+        ensureStylesheet(FONT_DEFS[item.settings.fontKey] || FONT_DEFS.serif).catch(() => {});
+
+        try {
+          const decoded = await decodePhoto(item.file);
+          if (token !== state.decodeToken || state.activeId !== id) {
+            disposePhoto(decoded);
+            return;
+          }
+          state.photo = decoded;
+          state.loadingImage = false;
+          // 极少数情况下解码尺寸与初次缩略图不同，以实际预览为准。
+          if (item.width !== decoded.width || item.height !== decoded.height) {
+            item.width = decoded.width;
+            item.height = decoded.height;
+          }
+          updateFileUI(item);
+          requestRender();
+        } catch (error) {
+          if (token !== state.decodeToken || state.activeId !== id) return;
+          state.loadingImage = false;
+          setRenderStatus('error', '无法预览这张照片，请换一张再试');
+          setEmptyCopy('预览暂未生成', '这张照片无法解码');
+          syncDownloadButtons();
+        }
+      }
+
+      function removeActivePhoto() {
+        if (state.exporting || state.importing) return;
+        const item = getActivePhotoItem();
+        if (!item) return;
+
+        const index = state.photos.indexOf(item);
+        item.removed = true;
+        state.photos.splice(index, 1);
+        state.decodeToken += 1;
+        state.renderRevision += 1;
+        state.loadingImage = false;
+
+        const oldPhoto = state.photo;
+        state.photo = null;
+        disposePhoto(oldPhoto);
+        state.hasPreview = false;
+        state.fontError = null;
+        state.activeId = null;
+
+        renderPhotoList();
+        if (state.photos.length) {
+          const next = state.photos[Math.min(index, state.photos.length - 1)];
+          setFootnote('已移除照片', true);
+          void selectPhoto(next.id);
+        } else {
+          resetEmptyUI();
+          setFootnote('已移除照片', true);
+        }
+        syncDownloadButtons();
+      }
+
+      async function importFiles(fileList) {
+        if (state.exporting || state.importing) return;
+        const allFiles = Array.from(fileList || []);
+        const files = allFiles.filter((file) => file && (!file.type || IMAGE_MIME_RE.test(file.type)));
+        const skippedType = allFiles.length - files.length;
+
+        if (!files.length) {
+          els.uploadError.textContent = '请选择 JPG、PNG 或 WebP 等图片文件。';
+          els.uploadError.hidden = false;
+          return;
+        }
+
+        // 新照片继承当前照片的边框样式；文字留给各自的 EXIF。
+        saveActiveFormToPhoto();
+        const active = getActivePhotoItem();
+        const styleSource = active ? active.settings : readStyleFromForm();
+        const baseStyle = {
+          borderMode: styleSource.borderMode,
+          borderColor: styleSource.borderColor,
+          widthPct: styleSource.widthPct,
+          fontKey: styleSource.fontKey
+        };
+
+        state.importing = true;
+        state.importToken += 1;
+        const token = state.importToken;
+        els.uploadError.hidden = true;
+        els.uploadError.textContent = '';
+        els.dropzone.setAttribute('aria-busy', 'true');
+        setFootnote(`正在导入 0/${files.length}…`, false);
+        syncDownloadButtons();
+
+        let skipped = skippedType;
+        const addedIds = [];
+        try {
+          for (let index = 0; index < files.length; index += 1) {
+            if (token !== state.importToken) break;
+            try {
+              const item = await addPhotoFromFile(files[index], baseStyle);
+              if (token !== state.importToken) {
+                item.removed = true;
+                continue;
+              }
+              state.photos.push(item);
+              addedIds.push(item.id);
+              renderPhotoList();
+              // EXIF 异步补齐，不阻塞批量导入；每张照片独立填写。
+              void fillExifForPhoto(item);
+            } catch (error) {
+              skipped += 1;
+            }
+            setFootnote(`正在导入 ${index + 1}/${files.length}…`, false);
+            await delay(0);
+          }
+
+          if (skipped > 0) {
+            els.uploadError.textContent = `有 ${skipped} 张照片无法读取，已跳过。请使用 JPG、PNG 或 WebP。`;
+            els.uploadError.hidden = false;
+          }
+
+          if (addedIds.length) {
+            // 批量导入后直接定位到第一张新照片，方便逐张调整。
+            await selectPhoto(addedIds[0]);
+            setFootnote(`已导入 ${addedIds.length} 张照片${skipped ? `，跳过 ${skipped} 张` : ''}`, true);
+          } else {
+            setFootnote(DEFAULT_FOOTNOTE);
+            if (!state.photos.length) resetEmptyCopy();
+          }
+        } catch (error) {
+          console.warn('批量导入失败：', error);
+          els.uploadError.textContent = '批量导入失败，请重试。';
+          els.uploadError.hidden = false;
+          setFootnote('批量导入失败，请重试', true);
+        } finally {
+          // 无论中途是否异常，都恢复可操作状态，避免批量入口被永久卡住。
+          state.importing = false;
+          els.dropzone.setAttribute('aria-busy', 'false');
+          syncDownloadButtons();
+        }
+      }
+
+      /* ============================================================
+         六、排版计算
+         ============================================================ */
+
+      // 读取表单的原始值（保留用户输入的英文大小写），用于保存到当前照片。
+      function readFormSettings() {
+        const borderModeInput = document.querySelector('input[name="borderMode"]:checked');
+        const borderColorInput = document.querySelector('input[name="borderColor"]:checked');
+        const fontInput = document.querySelector('input[name="fontFamily"]:checked');
+        return {
+          borderMode: borderModeInput ? borderModeInput.value : 'wide',
+          borderColor: borderColorInput ? borderColorInput.value : 'white',
+          widthPct: Number(els.widthRange.value),
+          fontKey: fontInput ? fontInput.value : 'serif',
+          modelText: els.modelInput.value,
+          dateText: els.dateInput.value
+        };
+      }
+
+      // 转成绘制参数：英文内容在渲染层统一转成大写。
+      function optionsFromSettings(settings) {
+        return {
+          borderMode: settings.borderMode,
+          borderColor: settings.borderColor,
+          widthPct: Number(settings.widthPct),
+          fontKey: settings.fontKey,
+          modelText: (settings.modelText || '').trim().toUpperCase(),
+          dateText: (settings.dateText || '').trim().toUpperCase()
+        };
+      }
+
+      function readOptions() {
+        return optionsFromSettings(readFormSettings());
+      }
+
+      function saveActiveFormToPhoto() {
+        const item = getActivePhotoItem();
+        if (!item) return;
+        const form = readFormSettings();
+        item.settings.borderMode = form.borderMode;
+        item.settings.borderColor = form.borderColor;
+        item.settings.widthPct = form.widthPct;
+        item.settings.fontKey = form.fontKey;
+        item.settings.modelText = form.modelText;
+        item.settings.dateText = form.dateText;
+      }
+
+      function syncFormFromSettings(settings) {
+        const setRadio = (name, value) => {
+          document.querySelectorAll(`input[name="${name}"]`).forEach((input) => {
+            input.checked = input.value === value;
+          });
+        };
+        setRadio('borderMode', settings.borderMode || 'wide');
+        setRadio('borderColor', settings.borderColor || 'white');
+        setRadio('fontFamily', settings.fontKey || 'serif');
+        els.widthRange.value = String(settings.widthPct || 4);
+        els.modelInput.value = settings.modelText || '';
+        els.dateInput.value = settings.dateText || '';
+        updateRangeUI();
+      }
+
+      function buildPlan(photo, options) {
+        const photoW = photo.width;
+        const photoH = photo.height;
+        const shortEdge = Math.min(photoW, photoH);
+        const s = shortEdge * (options.widthPct / 100);
+
+        // 可排文字的宽度 = 画布宽度 - 2s = 照片宽度。
+        const textMaxWidth = photoW;
+        const minGap = s * 2;
+        const baseBandH = s * 2.5;
+        const baseSize = baseBandH * 0.3;
+        const modelDef = FONT_DEFS[options.fontKey] || FONT_DEFS.serif;
+        const dateDef = DATE_FONT;
+        const modelText = options.modelText;
+        const dateText = options.dateText;
+        const hasModel = Boolean(modelText);
+        const hasDate = Boolean(dateText);
+
+        let mode = 'single';
+        let bandH = baseBandH;
+        let singleModelSize = baseSize;
+        let singleDateSize = baseSize;
+
+        const baseModelW = letterSpacedWidth(getCanvasContext(), modelDef, baseSize, modelText);
+        const baseDateW = letterSpacedWidth(getCanvasContext(), dateDef, baseSize, dateText);
+
+        if (hasModel && hasDate) {
+          const sum = baseModelW + baseDateW;
+          if (sum > textMaxWidth) {
+            // 两段文字本身就放不下，转为两行堆叠。
+            mode = 'stack';
+          } else if (sum + minGap > textMaxWidth) {
+            // 文字能放下，但中间不足 2s：只等比缩小型号字号，日期字号和右锚点不变。
+            const targetModelW = textMaxWidth - baseDateW - minGap;
+            if (targetModelW > 0) {
+              singleModelSize = sizeForWidth(modelDef, baseSize, modelText, targetModelW);
+            } else {
+              mode = 'stack';
+            }
+          }
+        } else if (hasModel) {
+          // 型号单独存在时仍保持在单行，过长则等比缩小到刚好容纳。
+          if (baseModelW > textMaxWidth) {
+            singleModelSize = sizeForWidth(modelDef, baseSize, modelText, textMaxWidth);
+          }
+        } else if (hasDate) {
+          // 日期为空或单独存在时，避免极端长文本溢出。
+          if (baseDateW > textMaxWidth) {
+            singleDateSize = sizeForWidth(dateDef, baseSize, dateText, textMaxWidth);
+          }
+        }
+
+        if (mode === 'stack') bandH = s * 3;
+
+        const width = photoW + 2 * s;
+        const bottomBorder = options.borderMode === 'wide' ? bandH : s;
+        const height = photoH + s + bottomBorder;
+        const bandTop = options.borderMode === 'wide'
+          ? s + photoH
+          : s + photoH - bandH;
+        const bandBottom = options.borderMode === 'wide'
+          ? height
+          : s + photoH;
+
+        const textColor = options.borderColor === 'white' ? '#000000' : '#ffffff';
+        const outline = options.borderMode === 'thin';
+        const rows = [];
+
+        if (mode === 'single') {
+          if (hasModel) {
+            rows.push(makeRow(modelDef, singleModelSize, modelText, s, textColor, outline));
+          }
+          if (hasDate) {
+            const dateWidth = letterSpacedWidth(getCanvasContext(), dateDef, singleDateSize, dateText);
+            rows.push(makeRow(
+              dateDef,
+              singleDateSize,
+              dateText,
+              width - s - dateWidth,
+              textColor,
+              outline
+            ));
+          }
+
+          if (rows.length) {
+            // 单行内两种字体共用一条基线，再根据真实墨迹边界做垂直居中。
+            let maxAscent = 0;
+            let maxDescent = 0;
+            for (const row of rows) {
+              maxAscent = Math.max(maxAscent, row.ascent);
+              maxDescent = Math.max(maxDescent, row.descent);
+            }
+            const inkHeight = maxAscent + maxDescent;
+            let baseline = bandTop + (bandH - inkHeight) / 2 + maxAscent;
+            const safeBottom = bandBottom - bandH * 0.3;
+            if (baseline + maxDescent > safeBottom) {
+              baseline -= baseline + maxDescent - safeBottom;
+            }
+            const topLimit = bandTop + maxAscent;
+            if (baseline < topLimit) baseline = topLimit;
+            for (const row of rows) row.baseline = baseline;
+          }
+        } else {
+          // 两行模式：底边自动加高到 3 倍侧边，字号按规则重新计算。
+          const firstSize = bandH * 0.35;
+          const secondSize = firstSize * 0.8;
+          const size1 = sizeForWidth(modelDef, firstSize, modelText, textMaxWidth);
+          const size2 = sizeForWidth(dateDef, secondSize, dateText, textMaxWidth);
+          const row1 = makeRow(modelDef, size1, modelText, s, textColor, outline);
+          const row2 = makeRow(dateDef, size2, dateText, s, textColor, outline);
+          const lineGap = size1 * 0.5;
+          const row1Height = row1.ascent + row1.descent;
+          const row2Height = row2.ascent + row2.descent;
+          const totalHeight = row1Height + lineGap + row2Height;
+
+          // 先让整个文字块居中，再保证距底边外缘不少于 0.3 × 底边高度。
+          let top = bandTop + (bandH - totalHeight) / 2;
+          const safeBottom = bandBottom - bandH * 0.3;
+          if (top + totalHeight > safeBottom) top = safeBottom - totalHeight;
+          if (top < bandTop) top = bandTop;
+
+          row1.baseline = top + row1.ascent;
+          row2.baseline = top + row1Height + lineGap + row2.ascent;
+          rows.push(row1, row2);
+        }
+
+        return {
+          photo,
+          width,
+          height,
+          photoW,
+          photoH,
+          s,
+          bandH,
+          bandTop,
+          bandBottom,
+          borderMode: options.borderMode,
+          borderHex: options.borderColor === 'white' ? '#ffffff' : '#000000',
+          textColor,
+          fontKey: options.fontKey,
+          widthPct: options.widthPct,
+          mode,
+          rows
+        };
+      }
+
+      /* ============================================================
+         七、Canvas 绘制
+         ============================================================ */
+
+      function drawSpacedRow(ctx, row) {
+        if (!row.text) return;
+        ctx.font = row.font;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = row.color;
+
+        if (row.outline) {
+          // 均匀细边模式下文字叠在照片上，半透明黑色描边保证可读性。
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.34)';
+          ctx.lineWidth = Math.max(1, row.size * 0.055);
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+        }
+
+        let cursor = row.x;
+        for (const char of Array.from(row.text)) {
+          if (row.outline) ctx.strokeText(char, cursor, row.baseline);
+          ctx.fillText(char, cursor, row.baseline);
+          cursor += ctx.measureText(char).width + row.size * row.letterSpacingEm;
+        }
+      }
+
+      function drawScene(ctx, plan) {
+        // 先铺满边框颜色，再绘制原图。
+        ctx.fillStyle = plan.borderHex;
+        ctx.fillRect(0, 0, plan.width, plan.height);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(plan.photo.source, plan.s, plan.s, plan.photoW, plan.photoH);
+
+        for (const row of plan.rows) {
+          drawSpacedRow(ctx, row);
+        }
+      }
+
+      function visualBounds(shell) {
+        const style = getComputedStyle(shell);
+        const paddingX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        const paddingY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+        return {
+          width: Math.max(1, shell.clientWidth - paddingX - 12),
+          height: Math.max(1, shell.clientHeight - paddingY - 12)
+        };
+      }
+
+      function drawPreview(plan) {
+        const bounds = visualBounds(els.previewShell);
+        let fit = Math.min(bounds.width / plan.width, bounds.height / plan.height);
+        if (!Number.isFinite(fit) || fit <= 0) return;
+        fit = Math.min(fit, 1);
+
+        const displayW = Math.max(1, plan.width * fit);
+        const displayH = Math.max(1, plan.height * fit);
+        const dpr = Math.max(1, window.devicePixelRatio || 1);
+        const canvas = els.previewCanvas;
+
+        canvas.width = Math.max(1, Math.round(displayW * dpr));
+        canvas.height = Math.max(1, Math.round(displayH * dpr));
+        canvas.style.width = `${displayW.toFixed(2)}px`;
+        canvas.style.height = `${displayH.toFixed(2)}px`;
+
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // 用完整输出坐标排版，再整体缩放到预览画布，保证预览与导出一致。
+        const scaleX = canvas.width / plan.width;
+        const scaleY = canvas.height / plan.height;
+        ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+        drawScene(ctx, plan);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+      }
+
+      /* ============================================================
+         八、预览与界面同步
+         ============================================================ */
+
+      function setRenderStatus(type, text) {
+        const box = els.renderStatus;
+        if (!text) {
+          box.hidden = true;
+          box.classList.remove('is-loading', 'is-error');
+          els.statusText.textContent = '';
+          els.retryBtn.hidden = true;
+          return;
+        }
+        box.hidden = false;
+        box.classList.toggle('is-loading', type === 'loading');
+        box.classList.toggle('is-error', type === 'error');
+        els.statusText.textContent = text;
+        els.retryBtn.hidden = type !== 'error';
+      }
+
+      function syncDownloadButtons() {
+        const count = state.photos.length;
+        const ready = count > 0 &&
+          Boolean(state.photo) &&
+          state.hasPreview &&
+          !state.loadingImage &&
+          !state.rendering &&
+          !state.importing &&
+          !state.exporting &&
+          !state.fontError;
+
+        els.downloadBtn.disabled = !ready;
+        els.downloadCurrentBtn.hidden = count < 2;
+        els.downloadCurrentBtn.disabled = !ready || count < 2;
+        if (els.removePhotoBtn) {
+          els.removePhotoBtn.disabled = count === 0 || state.importing || state.exporting;
+        }
+
+        if (state.exporting) {
+          if (state.exportingAll) {
+            els.downloadLabel.textContent = `正在导出 ${state.exportProgress}/${count}`;
+            els.downloadMeta.textContent = 'ZIP';
+          } else {
+            els.downloadLabel.textContent = '正在生成';
+            els.downloadMeta.textContent = '全尺寸';
+          }
+        } else if (count > 1) {
+          els.downloadLabel.textContent = '导出全部';
+          els.downloadMeta.textContent = `${count} 张 · ZIP`;
+        } else {
+          els.downloadLabel.textContent = '下载照片';
+          els.downloadMeta.textContent = 'JPG · 95%';
+        }
+      }
+
+      function updatePreviewUI(plan) {
+        const layoutName = plan.rows.length
+          ? (plan.mode === 'stack' ? '两行堆叠' : '单行左右分布')
+          : '无文字';
+        const borderName = plan.borderMode === 'wide' ? '底部加宽' : '均匀细边';
+
+        els.previewCanvas.hidden = false;
+        els.emptyState.hidden = true;
+        els.layoutTag.hidden = !plan.rows.length;
+        els.layoutText.textContent = layoutName;
+        els.metaText.textContent = `${borderName} · 输出 ${Math.round(plan.width)} × ${Math.round(plan.height)}`;
+        els.previewCanvas.setAttribute('aria-label', `照片边框水印预览，${layoutName}，${borderName}`);
+      }
+
+      function requestRender() {
+        if (!state.photo) return;
+        state.renderRevision += 1;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          void renderPreview();
+        });
+      }
+
+      async function renderPreview() {
+        const photo = state.photo;
+        if (!photo) return;
+
+        const revision = state.renderRevision;
+        const options = readOptions();
+        const needsFonts = Boolean(options.modelText || options.dateText);
+
+        state.rendering = true;
+        state.fontError = null;
+        syncDownloadButtons();
+
+        if (needsFonts) {
+          setRenderStatus('loading', '正在加载字体…');
+        } else {
+          setRenderStatus('', '');
+        }
+
+        try {
+          await ensureFontsForOptions(options);
+        } catch (error) {
+          if (revision !== state.renderRevision || photo !== state.photo) return;
+          state.rendering = false;
+          state.fontError = '字体加载失败';
+          setRenderStatus('error', '字体加载失败，请检查网络后重试');
+          if (!state.hasPreview) {
+            setEmptyCopy('预览暂未生成', '字体未能加载，请检查网络后重试');
+          }
+          syncDownloadButtons();
+          return;
+        }
+
+        if (revision !== state.renderRevision || photo !== state.photo) return;
+
+        try {
+          const plan = buildPlan(photo, options);
+          drawPreview(plan);
+          updatePreviewUI(plan);
+          state.hasPreview = true;
+          state.rendering = false;
+          state.fontError = null;
+          setRenderStatus('', '');
+          syncDownloadButtons();
+        } catch (error) {
+          if (revision !== state.renderRevision || photo !== state.photo) return;
+          state.rendering = false;
+          setRenderStatus('error', '预览绘制失败，请换一张照片重试');
+          if (!state.hasPreview) {
+            setEmptyCopy('预览暂未生成', '请换一张尺寸更常见的照片再试');
+          }
+          syncDownloadButtons();
+        }
+      }
+
+      /* ============================================================
+         九、导出
+         ============================================================ */
+
+      function canvasToJpegBlob(canvas, quality) {
+        return new Promise((resolve, reject) => {
+          canvas.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error('JPG 编码失败'));
+          }, 'image/jpeg', quality);
+        });
+      }
+
+      function exportFileName(originalName) {
+        const base = (originalName || 'photo')
+          .split(/[\\/]/)
+          .pop()
+          .replace(/\.[^.]+$/, '') || 'photo';
+        return `${base}_framed.jpg`;
+      }
+
+      function triggerDownload(blob, fileName) {
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = fileName;
+        anchor.style.display = 'none';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+
+      function setFootnote(text, temporary) {
+        clearTimeout(footnoteTimer);
+        els.footerNote.textContent = text;
+        if (temporary) {
+          footnoteTimer = setTimeout(() => {
+            els.footerNote.textContent = DEFAULT_FOOTNOTE;
+          }, 2600);
+        }
+      }
+
+      // 单张照片按原图尺寸重新解码、排版、绘制，再编码成 JPEG。
+      // 导出不复用预览画布，也不复用批量导入时的缩略图解码结果。
+      async function renderPhotoJpeg(item, options) {
+        const decoded = await decodePhoto(item.file);
+        try {
+          await ensureFontsForOptions(options);
+          const plan = buildPlan(decoded, options);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(plan.width));
+          canvas.height = Math.max(1, Math.round(plan.height));
+          const ctx = canvas.getContext('2d');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          drawScene(ctx, plan);
+          const blob = await canvasToJpegBlob(canvas, 0.95);
+          return blob;
+        } finally {
+          disposePhoto(decoded);
+        }
+      }
+
+      function optionsForPhoto(item) {
+        if (item.id === state.activeId) {
+          saveActiveFormToPhoto();
+          return readOptions();
+        }
+        return optionsFromSettings(item.settings);
+      }
+
+      // 批量导入后 EXIF 是异步补的；导出前稍等它落定，避免照片漏掉型号/日期。
+      async function waitForExifSettled(items) {
+        const deadline = Date.now() + 4000;
+        while (Date.now() < deadline) {
+          const pending = items.some((item) => !item.exifDone && !item.removed);
+          if (!pending) return;
+          await delay(80);
+        }
+      }
+
+      async function exportCurrentPhoto() {
+        const item = getActivePhotoItem();
+        if (!item || state.exporting || state.importing || !state.hasPreview) return;
+
+        state.exporting = true;
+        state.exportingAll = false;
+        state.exportProgress = 0;
+        setFootnote('正在整理照片信息…', false);
+        syncDownloadButtons();
+
+        try {
+          await waitForExifSettled([item]);
+          const options = optionsForPhoto(item);
+          setFootnote('正在按原图尺寸重新绘制…', false);
+          const blob = await renderPhotoJpeg(item, options);
+          const name = exportFileName(item.name);
+          triggerDownload(blob, name);
+          setFootnote(`已生成 ${name}`, true);
+        } catch (error) {
+          console.warn('导出失败：', error);
+          setFootnote('导出失败，请检查网络或换一张照片后重试', true);
+        } finally {
+          state.exporting = false;
+          state.exportingAll = false;
+          state.exportProgress = 0;
+          syncDownloadButtons();
+        }
+      }
+
+      // 给 ZIP 内的同名照片自动编号，避免互相覆盖。
+      function uniqueArchiveName(name, usedNames) {
+        const dot = name.lastIndexOf('.');
+        const stem = dot > 0 ? name.slice(0, dot) : name;
+        const ext = dot > 0 ? name.slice(dot) : '';
+        let candidate = name;
+        let index = 2;
+        while (usedNames.has(candidate.toLowerCase())) {
+          candidate = `${stem}_${index}${ext}`;
+          index += 1;
+        }
+        usedNames.add(candidate.toLowerCase());
+        return candidate;
+      }
+
+      // 最小 ZIP 写入器（仅存储、不压缩），避免引入第三方打包库。
+      let crcTable = null;
+
+      function crc32(bytes) {
+        if (!crcTable) {
+          crcTable = new Uint32Array(256);
+          for (let n = 0; n < 256; n += 1) {
+            let c = n;
+            for (let k = 0; k < 8; k += 1) {
+              c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+            }
+            crcTable[n] = c >>> 0;
+          }
+        }
+        let crc = 0xffffffff;
+        for (let i = 0; i < bytes.length; i += 1) {
+          crc = crcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xffffffff) >>> 0;
+      }
+
+      function zipDosTime(date) {
+        const year = Math.max(1980, Math.min(2107, date.getFullYear()));
+        return {
+          time: (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1),
+          date: ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate()
+        };
+      }
+
+      function buildZip(entries) {
+        const encoder = new TextEncoder();
+        const stamp = zipDosTime(new Date());
+        const localParts = [];
+        const centralParts = [];
+        let localOffset = 0;
+        let centralSize = 0;
+
+        for (const entry of entries) {
+          const nameBytes = encoder.encode(entry.name);
+          const data = entry.data;
+          const checksum = crc32(data);
+
+          const local = new Uint8Array(30 + nameBytes.length);
+          const localView = new DataView(local.buffer);
+          localView.setUint32(0, 0x04034b50, true);
+          localView.setUint16(4, 20, true);
+          localView.setUint16(6, 0x0800, true); // 文件名使用 UTF-8
+          localView.setUint16(8, 0, true);      // 不压缩
+          localView.setUint16(10, stamp.time, true);
+          localView.setUint16(12, stamp.date, true);
+          localView.setUint32(14, checksum, true);
+          localView.setUint32(18, data.length, true);
+          localView.setUint32(22, data.length, true);
+          localView.setUint16(26, nameBytes.length, true);
+          localView.setUint16(28, 0, true);
+          local.set(nameBytes, 30);
+
+          const central = new Uint8Array(46 + nameBytes.length);
+          const centralView = new DataView(central.buffer);
+          centralView.setUint32(0, 0x02014b50, true);
+          centralView.setUint16(4, 20, true);
+          centralView.setUint16(6, 20, true);
+          centralView.setUint16(8, 0x0800, true);
+          centralView.setUint16(10, 0, true);
+          centralView.setUint16(12, stamp.time, true);
+          centralView.setUint16(14, stamp.date, true);
+          centralView.setUint32(16, checksum, true);
+          centralView.setUint32(20, data.length, true);
+          centralView.setUint32(24, data.length, true);
+          centralView.setUint16(28, nameBytes.length, true);
+          centralView.setUint16(30, 0, true);
+          centralView.setUint16(32, 0, true);
+          centralView.setUint16(34, 0, true);
+          centralView.setUint16(36, 0, true);
+          centralView.setUint32(38, 0, true);
+          centralView.setUint32(42, localOffset, true);
+          central.set(nameBytes, 46);
+
+          localParts.push(local, data);
+          centralParts.push(central);
+          localOffset += local.length + data.length;
+          centralSize += central.length;
+        }
+
+        const end = new Uint8Array(22);
+        const endView = new DataView(end.buffer);
+        endView.setUint32(0, 0x06054b50, true);
+        endView.setUint16(4, 0, true);
+        endView.setUint16(6, 0, true);
+        endView.setUint16(8, entries.length, true);
+        endView.setUint16(10, entries.length, true);
+        endView.setUint32(12, centralSize, true);
+        endView.setUint32(16, localOffset, true);
+        endView.setUint16(20, 0, true);
+
+        return new Blob([...localParts, ...centralParts, end], { type: 'application/zip' });
+      }
+
+      // 批量导出：逐张全尺寸绘制，最后打包成一个 ZIP，只触发一次下载。
+      async function exportAllPhotos() {
+        if (state.exporting || state.importing || state.photos.length < 2) return;
+
+        state.exporting = true;
+        state.exportingAll = true;
+        state.exportProgress = 0;
+        setFootnote('正在整理照片信息…', false);
+        syncDownloadButtons();
+
+        try {
+          // 等所有照片的 EXIF 补齐后再快照参数，避免最早导出的照片缺文字。
+          await waitForExifSettled(state.photos);
+          // 先快照参数，导出过程中继续调参数不会影响这一批结果。
+          const jobs = state.photos.map((item) => ({
+            item,
+            options: optionsForPhoto(item)
+          }));
+          const usedNames = new Set();
+          const entries = [];
+
+          setFootnote(`正在导出 0/${jobs.length}…`, false);
+          for (let index = 0; index < jobs.length; index += 1) {
+            const job = jobs[index];
+            setFootnote(`正在导出 ${index + 1}/${jobs.length}：${job.item.name}`, false);
+            const blob = await renderPhotoJpeg(job.item, job.options);
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            const name = uniqueArchiveName(exportFileName(job.item.name), usedNames);
+            entries.push({ name, data: bytes });
+            state.exportProgress = index + 1;
+            syncDownloadButtons();
+            await delay(0);
+          }
+
+          const zipBlob = buildZip(entries);
+          const zipName = `framed_photos_${entries.length}.zip`;
+          triggerDownload(zipBlob, zipName);
+          setFootnote(`已导出 ${entries.length} 张照片（ZIP）`, true);
+        } catch (error) {
+          console.warn('批量导出失败：', error);
+          setFootnote('批量导出失败，请检查网络或换一张照片后重试', true);
+        } finally {
+          state.exporting = false;
+          state.exportingAll = false;
+          state.exportProgress = 0;
+          syncDownloadButtons();
+        }
+      }
+
+      /* ============================================================
+         十、事件绑定与启动
+         ============================================================ */
+
+      function bindEvents() {
+        // 文件选择：支持一次选中多张。
+        els.fileInput.addEventListener('change', () => {
+          const files = els.fileInput.files ? Array.from(els.fileInput.files) : [];
+          els.fileInput.value = '';
+          if (files.length) void importFiles(files);
+        });
+
+        els.dropzone.addEventListener('click', () => {
+          if (state.exporting || state.importing) return;
+          els.fileInput.click();
+        });
+
+        els.dropzone.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            if (!state.exporting && !state.importing) els.fileInput.click();
+          }
+        });
+
+        // 页面任意位置都可以拖入照片
+        let dragDepth = 0;
+        const isFileDrag = (event) => {
+          const types = event.dataTransfer && event.dataTransfer.types;
+          return Array.from(types || []).some((type) => String(type).toLowerCase() === 'files');
+        };
+        const clearDragState = () => {
+          dragDepth = 0;
+          document.body.classList.remove('is-dragging');
+        };
+
+        window.addEventListener('dragenter', (event) => {
+          if (!isFileDrag(event)) return;
+          event.preventDefault();
+          dragDepth += 1;
+          document.body.classList.add('is-dragging');
+        });
+
+        window.addEventListener('dragover', (event) => {
+          if (!isFileDrag(event)) return;
+          event.preventDefault();
+          if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+        });
+
+        window.addEventListener('dragleave', (event) => {
+          if (!isFileDrag(event)) return;
+          event.preventDefault();
+          dragDepth = Math.max(0, dragDepth - 1);
+          if (dragDepth === 0) document.body.classList.remove('is-dragging');
+        });
+
+        window.addEventListener('drop', (event) => {
+          if (!isFileDrag(event)) return;
+          event.preventDefault();
+          clearDragState();
+          if (state.exporting || state.importing) return;
+          const files = event.dataTransfer && event.dataTransfer.files;
+          if (files && files.length) void importFiles(files);
+        });
+
+        window.addEventListener('dragend', clearDragState);
+        window.addEventListener('blur', clearDragState);
+
+        // 边框模式 / 颜色：参数只写入当前照片。
+        document.querySelectorAll('input[name="borderMode"], input[name="borderColor"]').forEach((input) => {
+          input.addEventListener('change', () => {
+            saveActiveFormToPhoto();
+            requestRender();
+          });
+        });
+
+        // 宽度滑块：同时更新百分比和轨道填充
+        els.widthRange.addEventListener('input', () => {
+          updateRangeUI();
+          saveActiveFormToPhoto();
+          requestRender();
+        });
+
+        // 文字输入：每张照片独立保存，并标记为用户已修改，避免 EXIF 回填覆盖。
+        els.modelInput.addEventListener('input', () => {
+          const item = getActivePhotoItem();
+          if (item) {
+            item.settings.modelText = els.modelInput.value;
+            item.settings.modelDirty = true;
+          }
+          requestRender();
+        });
+        els.dateInput.addEventListener('input', () => {
+          const item = getActivePhotoItem();
+          if (item) {
+            item.settings.dateText = els.dateInput.value;
+            item.settings.dateDirty = true;
+          }
+          requestRender();
+        });
+
+        // 字体切换：先动态插入对应 <link>，等字形就绪后再由渲染流程重绘。
+        document.querySelectorAll('input[name="fontFamily"]').forEach((input) => {
+          input.addEventListener('change', () => {
+            if (!input.checked) return;
+            saveActiveFormToPhoto();
+            const def = FONT_DEFS[input.value] || FONT_DEFS.serif;
+            ensureStylesheet(def).catch(() => {});
+            requestRender();
+          });
+        });
+
+        els.downloadBtn.addEventListener('click', () => {
+          if (state.photos.length > 1) {
+            void exportAllPhotos();
+          } else {
+            void exportCurrentPhoto();
+          }
+        });
+
+        els.downloadCurrentBtn.addEventListener('click', () => {
+          void exportCurrentPhoto();
+        });
+
+        els.removePhotoBtn.addEventListener('click', () => {
+          removeActivePhoto();
+        });
+
+        els.retryBtn.addEventListener('click', () => {
+          if (state.photo) {
+            requestRender();
+          } else if (state.activeId !== null) {
+            // 预览阶段解码失败时，重试重新解码当前照片。
+            void selectPhoto(state.activeId);
+          }
+        });
+
+        // 窗口尺寸 / 高分屏缩放变化后重新适配预览
+        window.addEventListener('resize', requestRender);
+        if (typeof ResizeObserver === 'function') {
+          const observer = new ResizeObserver(() => requestRender());
+          observer.observe(els.previewShell);
+        }
+
+        window.addEventListener('beforeunload', () => {
+          disposePhoto(state.photo);
+        });
+      }
+
+      function updateRangeUI() {
+        const value = Number(els.widthRange.value);
+        const min = Number(els.widthRange.min);
+        const max = Number(els.widthRange.max);
+        const percent = ((value - min) / (max - min)) * 100;
+        els.widthValue.textContent = `${value}%`;
+        els.widthRange.style.setProperty('--fill', `${percent.toFixed(2)}%`);
+      }
+
+      function init() {
+        els.previewShell = document.getElementById('previewShell');
+        els.emptyState = document.getElementById('emptyState');
+        els.emptyTitle = document.getElementById('emptyTitle');
+        els.emptySub = document.getElementById('emptySub');
+        els.previewCanvas = document.getElementById('previewCanvas');
+        els.layoutTag = document.getElementById('layoutTag');
+        els.layoutText = document.getElementById('layoutText');
+        els.renderStatus = document.getElementById('renderStatus');
+        els.statusText = document.getElementById('statusText');
+        els.retryBtn = document.getElementById('retryBtn');
+        els.metaText = document.getElementById('metaText');
+        els.dropzone = document.getElementById('dropzone');
+        els.dropInitial = document.getElementById('dropInitial');
+        els.dropLoaded = document.getElementById('dropLoaded');
+        els.fileName = document.getElementById('fileName');
+        els.fileMeta = document.getElementById('fileMeta');
+        els.uploadError = document.getElementById('uploadError');
+        els.widthRange = document.getElementById('widthRange');
+        els.widthValue = document.getElementById('widthValue');
+        els.modelInput = document.getElementById('modelInput');
+        els.dateInput = document.getElementById('dateInput');
+        els.downloadBtn = document.getElementById('downloadBtn');
+        els.downloadLabel = document.getElementById('downloadLabel');
+        els.downloadMeta = document.getElementById('downloadMeta');
+        els.fileInput = document.getElementById('fileInput');
+        els.footerNote = document.getElementById('footerNote');
+        els.filmstrip = document.getElementById('filmstrip');
+        els.batchCount = document.getElementById('batchCount');
+        els.photoList = document.getElementById('photoList');
+        els.removePhotoBtn = document.getElementById('removePhotoBtn');
+        els.downloadCurrentBtn = document.getElementById('downloadCurrentBtn');
+        els.downloadCurrentBtn.title = '导出当前照片';
+
+        updateRangeUI();
+        bindEvents();
+        warmDefaultFonts();
+        startExifrLoad();
+        syncDownloadButtons();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

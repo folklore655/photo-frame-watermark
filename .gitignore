@@ -1,0 +1,5 @@
+# 本地测试 / 依赖产物
+.test/
+.npm-cache/
+node_modules/
+*.log

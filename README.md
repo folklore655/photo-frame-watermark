@@ -1,2 +1,31 @@
-# photo-frame-watermark
-Single-file photo frame and watermark tool
+# 相框 · 照片边框水印
+
+一个纯前端的单文件照片加边框 / 水印工具。所有处理都在浏览器本地完成，照片不会上传到任何服务器。
+
+## 使用
+
+直接双击打开 `index.html`，或将它拖进浏览器即可使用。无需安装依赖，也无需启动本地服务。
+
+首次使用需要联网加载字体：Cormorant Garamond、Inter、Space Mono 来自 Google Fonts，霞鹜文楷来自 jsDelivr；EXIF 读取库 exifr 来自 jsDelivr。
+
+## 功能
+
+- 拖拽或点击导入，支持 JPG / PNG / WebP
+- **批量导入**：一次选择或拖入多张照片，左侧缩略图切换当前照片
+- 每张照片独立调整：边框模式、边框颜色、边框宽度、型号文字、日期、字体
+- 自动读取 EXIF：相机型号与拍摄日期自动预填，可手动修改
+- 底部加宽 / 均匀细边两种边框模式
+- 纯白 / 纯黑边框，宽度按照片短边 2%–8% 调整
+- 四种字体：Cormorant Garamond、Inter、Space Mono、霞鹜文楷
+- 英文自动转大写，逐字符绘制实现字距
+- 文字布局自动适配：单行左右分布，空间不足时自动两行堆叠
+- 按原图尺寸导出 JPEG（质量 0.95）
+- 批量导出为一个 ZIP，也可单独导出当前照片
+- 预览按 devicePixelRatio 渲染，适配高分屏
+
+## 说明
+
+- 单文件应用，所有 HTML / CSS / JavaScript 均位于 `index.html`
+- 不做上传，不引入后端，不依赖构建工具
+- EXIF 读取失败或照片没有 EXIF 时，型号和日期留空，不报错
+- 批量导出的 ZIP 使用浏览器端的最小 ZIP 实现，不需要第三方打包库
